@@ -19,17 +19,29 @@ export default function SignupPage() {
     e.preventDefault()
     setLoading(true)
     setError('')
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: { data: { full_name: name } },
     })
     if (error) {
-      setError(error.message)
+      if (error.message.toLowerCase().includes('rate limit') || error.message.toLowerCase().includes('email rate')) {
+        setError('Demasiados intentos. Espera unos minutos e intenta de nuevo.')
+      } else if (error.message.toLowerCase().includes('already registered') || error.message.toLowerCase().includes('already been registered')) {
+        setError('Este correo ya tiene una cuenta. Inicia sesión.')
+      } else if (error.message.toLowerCase().includes('password')) {
+        setError('La contraseña debe tener mínimo 10 caracteres.')
+      } else {
+        setError('Ocurrió un error. Intenta de nuevo.')
+      }
       setLoading(false)
-    } else {
+    } else if (data.session) {
+      // Email confirmation disabled — logged in directly
       setSuccess(true)
-      setTimeout(() => router.push('/inicio'), 2000)
+      setTimeout(() => router.push('/inicio'), 1500)
+    } else {
+      // Email confirmation enabled — show message
+      setSuccess(true)
     }
   }
 
@@ -62,9 +74,11 @@ export default function SignupPage() {
         <h1 className="ss-auth-h"><span style={{ fontStyle: 'italic' }}>Regístrate.</span></h1>
 
         {success ? (
-          <div style={{ marginTop: 40, textAlign: 'center', color: 'var(--ss-gold)' }}>
-            <p style={{ fontFamily: 'var(--serif)', fontStyle: 'italic', fontSize: 22 }}>Cuenta creada.</p>
-            <p style={{ fontSize: 12, color: 'var(--ss-cream-dim)', marginTop: 8 }}>Redirigiendo al estudio…</p>
+          <div style={{ marginTop: 40, textAlign: 'center' }}>
+            <p style={{ fontFamily: 'var(--serif)', fontStyle: 'italic', fontSize: 26, color: 'var(--ss-gold)' }}>Cuenta creada.</p>
+            <p style={{ fontSize: 13, color: 'var(--ss-cream-dim)', marginTop: 10, lineHeight: 1.5 }}>
+              Entrando al estudio…
+            </p>
           </div>
         ) : (
           <form className="ss-auth-fields" onSubmit={handleSignup}>
