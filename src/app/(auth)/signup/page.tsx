@@ -19,30 +19,32 @@ export default function SignupPage() {
     e.preventDefault()
     setLoading(true)
     setError('')
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: { data: { full_name: name } },
+
+    // Step 1: Create user via admin API (no email confirmation needed)
+    const res = await fetch('/api/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, email, password }),
     })
-    if (error) {
-      if (error.message.toLowerCase().includes('rate limit') || error.message.toLowerCase().includes('email rate')) {
-        setError('Demasiados intentos. Espera unos minutos e intenta de nuevo.')
-      } else if (error.message.toLowerCase().includes('already registered') || error.message.toLowerCase().includes('already been registered')) {
-        setError('Este correo ya tiene una cuenta. Inicia sesión.')
-      } else if (error.message.toLowerCase().includes('password')) {
-        setError('La contraseña debe tener mínimo 10 caracteres.')
-      } else {
-        setError('Ocurrió un error. Intenta de nuevo.')
-      }
+    const json = await res.json()
+
+    if (!res.ok) {
+      setError(json.error || 'Ocurrió un error. Intenta de nuevo.')
       setLoading(false)
-    } else if (data.session) {
-      // Email confirmation disabled — logged in directly
-      setSuccess(true)
-      setTimeout(() => router.push('/inicio'), 1500)
-    } else {
-      // Email confirmation enabled — show message
-      setSuccess(true)
+      return
     }
+
+    // Step 2: Sign in immediately with the new credentials
+    const { error: loginError } = await supabase.auth.signInWithPassword({ email, password })
+    if (loginError) {
+      setError('Cuenta creada. Ahora inicia sesión.')
+      setLoading(false)
+      setTimeout(() => router.push('/login'), 1500)
+      return
+    }
+
+    setSuccess(true)
+    setTimeout(() => router.push('/inicio'), 1200)
   }
 
   return (
