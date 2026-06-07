@@ -44,7 +44,7 @@ export default function SignupPage() {
     }
 
     setSuccess(true)
-    setTimeout(() => router.push('/inicio'), 1200)
+    setTimeout(() => router.push('/login'), 2000)
   }
 
   return (
@@ -79,7 +79,7 @@ export default function SignupPage() {
           <div style={{ marginTop: 40, textAlign: 'center' }}>
             <p style={{ fontFamily: 'var(--serif)', fontStyle: 'italic', fontSize: 26, color: 'var(--ss-gold)' }}>Cuenta creada.</p>
             <p style={{ fontSize: 13, color: 'var(--ss-cream-dim)', marginTop: 10, lineHeight: 1.5 }}>
-              Entrando al estudio…
+              Redirigiendo al login…
             </p>
           </div>
         ) : (
