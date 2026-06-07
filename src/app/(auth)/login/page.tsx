@@ -114,11 +114,22 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <div className="ss-auth-foot">
-          <span>¿Nuevo en el equipo?</span>
-          <Link href="/signup" style={{ color: 'var(--ss-cream)', fontSize: 10, letterSpacing: '.24em', textTransform: 'uppercase', textDecoration: 'none' }}>
-            Solicitar acceso
-          </Link>
+        <div className="ss-auth-foot" style={{ flexDirection: 'column', alignItems: 'center', gap: 14, paddingTop: 24 }}>
+          <div style={{ width: '100%', height: 1, background: 'rgba(232,222,205,0.08)' }}></div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', justifyContent: 'center' }}>
+            <span style={{ fontSize: 13, color: 'var(--ss-cream-dim)' }}>¿Nuevo en el equipo?</span>
+            <Link href="/signup" style={{
+              display: 'inline-flex', alignItems: 'center',
+              padding: '8px 18px', borderRadius: 999,
+              border: '1px solid rgba(212,176,106,0.4)',
+              color: 'var(--ss-gold)',
+              fontSize: 11, letterSpacing: '.18em', textTransform: 'uppercase',
+              textDecoration: 'none', fontWeight: 600,
+              transition: 'background .15s',
+            }}>
+              Solicitar acceso
+            </Link>
+          </div>
         </div>
       </div>
     </div>
