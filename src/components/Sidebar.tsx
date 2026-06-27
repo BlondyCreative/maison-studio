@@ -1,7 +1,6 @@
 'use client'
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
+import { usePathname } from 'next/navigation'
 
 const Ico = {
   home: (
@@ -28,6 +27,14 @@ const Ico = {
       <rect x="9" y="9" width="4.5" height="4.5" rx="0.5"/>
     </svg>
   ),
+  chart: (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
+      <path d="M2.5 13.5h11"/>
+      <rect x="3" y="8" width="2.4" height="4" rx="0.4"/>
+      <rect x="6.8" y="5" width="2.4" height="7" rx="0.4"/>
+      <rect x="10.6" y="2.5" width="2.4" height="9.5" rx="0.4"/>
+    </svg>
+  ),
   gear: (
     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
       <circle cx="8" cy="8" r="2"/>
@@ -48,20 +55,20 @@ interface SidebarProps {
 
 export default function Sidebar({ userName = 'Elena Sandoval', userRole = 'Editora · Maison Studio' }: SidebarProps) {
   const pathname = usePathname()
-  const router = useRouter()
-  const supabase = createClient()
 
   const navItems = [
     { id: 'inicio',     label: 'Inicio',          icon: Ico.home,  href: '/inicio' },
     { id: 'cartera',    label: 'Mi cartera',       icon: Ico.list,  href: '/cartera' },
     { id: 'crear',      label: 'Crear contenido',  icon: Ico.spark, href: '/crear', badge: 'IA' },
     { id: 'biblioteca', label: 'Mi biblioteca',    icon: Ico.grid,  href: '/biblioteca' },
+    { id: 'metricas',   label: 'Métricas',         icon: Ico.chart, href: '/metricas' },
     { id: 'ajustes',    label: 'Ajustes',          icon: Ico.gear,  href: '/ajustes' },
   ]
 
   const handleLogout = async () => {
-    await supabase.auth.signOut()
-    router.push('/login')
+    await fetch('/api/auth/logout', { method: 'POST' })
+    // Navegación dura para que el proxy vea la cookie ya borrada.
+    window.location.href = '/login'
   }
 
   const initial = userName.charAt(0).toUpperCase()

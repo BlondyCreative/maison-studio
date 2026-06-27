@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import PublishButton from '@/components/PublishButton'
 
 export const dynamic = 'force-dynamic'
 
@@ -56,12 +57,7 @@ export default async function BibliotecaPage() {
     { l: 'Borradores', n: pieces?.filter(p => p.status === 'draft').length || 0 },
   ]
 
-  const displayPieces = pieces && pieces.length > 0 ? pieces : [
-    { id: '1', format: 'Instagram · 1:1', status: 'ready',     title: 'Una casa que mira al lago',           properties: { name_es: 'Casa Lavanda' },      created_at: new Date().toISOString() },
-    { id: '2', format: 'Story · 9:16',    status: 'published', title: 'La luz de las tres de la tarde',      properties: { name_es: 'Villa Marsella' },     created_at: new Date().toISOString() },
-    { id: '3', format: 'Instagram · 1:1', status: 'ready',     title: 'Un patio que recuerda Sevilla',       properties: { name_es: 'Casa Ribera' },        created_at: new Date().toISOString() },
-    { id: '4', format: 'Story · 9:16',    status: 'draft',     title: 'Vivir corto, vivir alto',             properties: { name_es: 'Loft del Carmen' },    created_at: new Date().toISOString() },
-  ]
+  const displayPieces = pieces ?? []
 
   const btnSm = {
     width: 26, height: 26,
@@ -96,17 +92,15 @@ export default async function BibliotecaPage() {
         ))}
       </div>
 
-      {displayPieces.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '80px 0', color: 'var(--ss-muted)' }}>
-          <p style={{ fontFamily: 'var(--serif)', fontStyle: 'italic', fontSize: 22, marginBottom: 12 }}>La biblioteca está vacía.</p>
-          <p style={{ fontSize: 13, marginBottom: 24 }}>Crea tu primera pieza desde el módulo de IA.</p>
-          <a href="/crear" className="ss-btn ss-btn-dark">{IcoSpark} Crear primera pieza</a>
-        </div>
-      ) : (
+      {displayPieces.length > 0 && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
           {displayPieces.map((p, i) => (
             <div key={p.id} style={{ background: '#fbf7ec', border: '1px solid var(--ss-line)', borderRadius: 14, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
               <div style={{ position: 'relative', aspectRatio: '1 / 1', background: TONES[i % TONES.length] }}>
+                {p.image_url && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={p.image_url} alt={p.title || 'pieza'} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+                )}
                 <div style={{
                   position: 'absolute', left: 10, top: 10,
                   padding: '3px 8px', borderRadius: 6,
@@ -135,9 +129,12 @@ export default async function BibliotecaPage() {
                     {new Date(p.created_at).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })}
                   </div>
                 </div>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <button style={btnSm}><span style={{ display: 'inline-flex', color: 'var(--ss-ink-soft)' }}>{IcoDownload}</span></button>
-                  <button style={btnSm}>···</button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  {p.image_url && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <a href={p.image_url} download style={btnSm} title="Descargar"><span style={{ display: 'inline-flex', color: 'var(--ss-ink-soft)' }}>{IcoDownload}</span></a>
+                  )}
+                  <PublishButton pieceId={p.id} hasImage={Boolean(p.image_url)} published={p.status === 'published'} />
                 </div>
               </div>
             </div>

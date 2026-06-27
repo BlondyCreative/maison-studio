@@ -55,7 +55,16 @@ export default async function CarteraPage() {
                   height: 140,
                   background: `linear-gradient(135deg, ${tones[i % tones.length]}, #2a2218)`,
                   position: 'relative',
+                  overflow: 'hidden',
                 }}>
+                  {p.image_url && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={p.image_url}
+                      alt={p.name_es || p.name}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                    />
+                  )}
                   <span style={{
                     position: 'absolute', right: 10, top: 10,
                     padding: '3px 9px', borderRadius: 999,

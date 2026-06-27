@@ -1,16 +1,15 @@
 export const dynamic = 'force-dynamic'
 
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
+import { getSession } from '@/lib/auth'
 import Sidebar from '@/components/Sidebar'
 
 export default async function StudioLayout({ children }: { children: React.ReactNode }) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const session = await getSession()
 
-  if (!user) redirect('/login')
+  if (!session) redirect('/login')
 
-  const userName = user.user_metadata?.full_name || user.email?.split('@')[0] || 'Editor'
+  const userName = session.name || session.email.split('@')[0] || 'Editor'
 
   return (
     <div className="ss-app">

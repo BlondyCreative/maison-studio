@@ -13,6 +13,7 @@ create table if not exists public.properties (
   currency text default 'MXN',
   status text default 'draft' check (status in ('draft', 'published', 'reserved')),
   image_url text,
+  rooms jsonb not null default '[]'::jsonb,
   created_by uuid references auth.users(id),
   created_at timestamptz default now(),
   updated_at timestamptz default now()
@@ -66,11 +67,3 @@ create policy "authenticated_all_settings" on public.studio_settings
 
 -- Seed a default studio settings row
 insert into public.studio_settings (id) values (gen_random_uuid()) on conflict do nothing;
-
--- Seed sample properties
-insert into public.properties (name_es, description_es, type, zone, price, currency, status) values
-  ('Casa Lavanda', 'Residencia de tres recámaras sobre el lago, con cocina abierta de mármol travertino, terraza techada y un jardín de lavanda.', 'Residencia', 'Valle de Bravo', 24800000, 'MXN', 'published'),
-  ('Villa Marsella', 'Penthouse de tres plantas con vista panorámica a Polanco. Interiorismo minimalista y acabados de autor.', 'Residencia', 'Polanco', 45000000, 'MXN', 'draft'),
-  ('Casa Ribera', 'Casona colonial restaurada en San Ángel, con patio central, azulejos talavera y jardín privado.', 'Residencia', 'San Ángel', 18500000, 'MXN', 'published'),
-  ('Loft del Carmen', 'Loft industrial en planta alta, techos de 4.2 m, vigas de acero expuesto y terraza privada con asador.', 'Loft', 'Roma Norte', 9200000, 'MXN', 'draft')
-on conflict do nothing;

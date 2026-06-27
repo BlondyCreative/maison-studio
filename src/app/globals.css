@@ -52,6 +52,9 @@ body { font-family: var(--sans); background: var(--ss-bg); color: var(--ss-cream
 .ss-auth-input { width:100%; background:#fff; color:#0b1117; border:1px solid #fff; border-radius:8px; padding:13px 16px; font-size:14px; font-family:var(--sans); outline:none; transition:border-color .15s, box-shadow .15s; }
 .ss-auth-input:focus { border-color:var(--ss-gold); box-shadow:0 0 0 3px rgba(212,176,106,0.18); }
 .ss-auth-input::placeholder { color:#7a766c; }
+.ss-auth-input:-webkit-autofill,
+.ss-auth-input:-webkit-autofill:hover,
+.ss-auth-input:-webkit-autofill:focus { -webkit-box-shadow:0 0 0 1000px #fff inset; -webkit-text-fill-color:#0b1117; border:1px solid #fff; }
 .ss-auth-row { display:flex; align-items:center; justify-content:space-between; margin-top:6px; font-size:11px; color:var(--ss-cream-dim); }
 .ss-auth-cta { margin-top:26px; width:100%; padding:15px 16px; background:var(--ss-gold); color:#0b1117; border:none; border-radius:8px; font-size:11px; letter-spacing:.28em; text-transform:uppercase; font-weight:600; font-family:var(--sans); cursor:pointer; transition:background .15s; }
 .ss-auth-cta:hover { background:#deba75; }

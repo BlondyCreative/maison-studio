@@ -3,7 +3,7 @@ import { useState } from 'react'
 
 const IcoPlus = <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" width={13} height={13}><path d="M8 3v10M3 8h10"/></svg>
 
-const tabs = ['Perfil del estudio', 'Voz y tono', 'Idiomas', 'Equipo y permisos', 'Marca y tipografía', 'Notificaciones', 'Facturación']
+const tabs = ['Perfil del estudio', 'Voz y tono', 'Idiomas', 'Equipo y permisos']
 
 export default function AjustesPage() {
   const [activeTab, setActiveTab] = useState('Perfil del estudio')
@@ -205,13 +205,6 @@ export default function AjustesPage() {
             </div>
           )}
 
-          {!['Perfil del estudio', 'Voz y tono', 'Idiomas', 'Equipo y permisos'].includes(activeTab) && (
-            <div className="ss-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '60px 40px' }}>
-              <p style={{ fontFamily: 'var(--serif)', fontStyle: 'italic', fontSize: 18, color: 'var(--ss-muted)' }}>
-                Sección {activeTab} próximamente.
-              </p>
-            </div>
-          )}
         </div>
       </div>
     </div>

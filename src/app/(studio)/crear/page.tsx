@@ -1,273 +1,501 @@
 'use client'
-import { useState, useEffect } from 'react'
+import { useState, useRef, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 
 const IcoSpark = <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" width={13} height={13}><path d="M8 2.5 9.3 6.7 13.5 8l-4.2 1.3L8 13.5 6.7 9.3 2.5 8l4.2-1.3Z"/></svg>
+const IcoUpload = <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" width={13} height={13}><path d="M8 10V3M5 6l3-3 3 3"/><path d="M3 11v1.5A1.5 1.5 0 0 0 4.5 14h7A1.5 1.5 0 0 0 13 12.5V11"/></svg>
+const IcoDownload = <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" width={13} height={13}><path d="M8 3v7M5 7l3 3 3-3"/><path d="M3 11v1.5A1.5 1.5 0 0 0 4.5 14h7A1.5 1.5 0 0 0 13 12.5V11"/></svg>
+const IcoFacebook = <svg viewBox="0 0 16 16" width={14} height={14} fill="currentColor" style={{ display: 'inline-flex' }}><path d="M16 8a8 8 0 1 0-9.25 7.9v-5.59H4.7V8h2.05V6.22c0-2.03 1.21-3.15 3.06-3.15.89 0 1.81.16 1.81.16v1.99h-1.02c-1 0-1.31.62-1.31 1.26V8h2.24l-.36 2.31H9.29v5.59A8 8 0 0 0 16 8Z"/></svg>
 
-interface Property { id: string; name_es: string; zone: string; price: string; currency: string }
+const pieceTypes = [
+  { l: 'Post cuadrado para Instagram', sub: '1080 × 1080 · Foto + texto', key: 'Instagram · 1:1', icon: 'IG' },
+  { l: 'Story vertical', sub: '1080 × 1920 · Imagen de impacto', key: 'Story · 9:16', icon: 'ST' },
+  { l: 'Reel', sub: '1080 × 1920 · Video corto', key: 'Reel · 9:16', icon: 'RE' },
+]
+
+function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  const words = text.split(' ')
+  const lines: string[] = []
+  let line = ''
+  for (const word of words) {
+    const test = line ? line + ' ' + word : word
+    if (ctx.measureText(test).width > maxWidth && line) { lines.push(line); line = word }
+    else line = test
+  }
+  if (line) lines.push(line)
+  return lines
+}
+
+function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath()
+  ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r)
+  ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
+  ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r)
+  ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath()
+}
+
+interface ParsedText {
+  headline: string
+  price: string | null
+  phone: string | null
+  location: string | null
+}
+
+function parseText(raw: string): ParsedText {
+  const priceRe = /(\$\s*[\d.,]+|[\d.,]+\s*(?:\$|USD|MXN|€|Bs\.?))/i
+  const phoneRe = /(\+?\d[\d\s\-().]{6,}\d)/
+  // Capture from the location keyword to end of segment/string
+  const locRe = /(Av(?:enida)?\.?|Calle|Col(?:onia)?\.?|Urb(?:anización)?\.?|Sector|Diagonal|Paseo)\s+[^·\n]+/i
+
+  let working = raw
+
+  // 1. PRICE
+  const priceM = working.match(priceRe)
+  const price = priceM ? priceM[0].trim() : null
+  if (price) working = working.replace(priceM![0], ' ')
+
+  // 2. PHONE (7+ digits, after removing price so they don't collide)
+  let phone: string | null = null
+  const phoneM = working.match(phoneRe)
+  if (phoneM && phoneM[0].replace(/\D/g, '').length >= 7) {
+    phone = phoneM[0].trim()
+    working = working.replace(phoneM[0], ' ')
+  }
+
+  // 3. LOCATION — keyword + following words only
+  let location: string | null = null
+  const locM = working.match(locRe)
+  if (locM) {
+    location = locM[0].trim().replace(/[·\-–|,]+\s*$/, '').trim()
+    working = working.replace(locM[0], ' ')
+  }
+
+  // 4. HEADLINE — whatever remains, cleaned
+  const headline = working
+    .replace(/[·\-–|]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s,]+|[\s,]+$/g, '')
+    .trim() || raw.split(/[·\n]/)[0].trim()
+
+  return { headline, price, phone, location }
+}
+
+function composeImageWithText(imgSrc: string, text: string): Promise<string> {
+  return new Promise((resolve) => {
+    const W = 1080, H = 1080
+    const canvas = document.createElement('canvas')
+    canvas.width = W; canvas.height = H
+    const ctx = canvas.getContext('2d')!
+    const img = new window.Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      // 1. Image
+      ctx.drawImage(img, 0, 0, W, H)
+
+      // 2. Gradient overlay
+      const grad = ctx.createLinearGradient(0, 0, 0, H)
+      grad.addColorStop(0, 'rgba(0,0,0,0.10)')
+      grad.addColorStop(0.5, 'rgba(0,0,0,0.02)')
+      grad.addColorStop(0.65, 'rgba(0,0,0,0.45)')
+      grad.addColorStop(1, 'rgba(0,0,0,0.88)')
+      ctx.fillStyle = grad
+      ctx.fillRect(0, 0, W, H)
+
+      const parsed = parseText(text)
+      const PAD = 64
+      let bottomY = H - PAD
+
+      // 3. BOTTOM BAR — rounded navy pill that adapts to its content
+      const hasBar = parsed.phone || parsed.location
+      if (hasBar) {
+        const barH = 72
+        const barY = H - barH - 28
+        const innerPad = 36
+        const gap = 40
+
+        // measure pieces
+        const phoneStr = parsed.phone ? '☎  ' + parsed.phone : ''
+        const locStr = parsed.location ? '◉  ' + parsed.location : ''
+        ctx.font = '400 25px Helvetica, Arial, sans-serif'
+        const phoneW = phoneStr ? ctx.measureText(phoneStr).width : 0
+        ctx.font = '400 23px Helvetica, Arial, sans-serif'
+        const locW = locStr ? ctx.measureText(locStr).width : 0
+
+        let contentW = phoneW + locW
+        if (phoneStr && locStr) contentW += gap
+        const barW = Math.min(contentW + innerPad * 2, W - 56)
+        const barX = 28
+
+        rr(ctx, barX, barY, barW, barH, barH / 2)  // full pill radius
+        ctx.fillStyle = '#15356e'
+        ctx.fill()
+
+        ctx.textBaseline = 'middle'
+        const midY = barY + barH / 2
+        let cursor = barX + innerPad
+
+        if (phoneStr) {
+          ctx.font = '400 25px Helvetica, Arial, sans-serif'
+          ctx.fillStyle = '#ffffff'
+          ctx.fillText(phoneStr, cursor, midY)
+          cursor += phoneW + gap
+        }
+        if (locStr) {
+          ctx.font = '400 23px Helvetica, Arial, sans-serif'
+          ctx.fillStyle = '#ffffff'
+          ctx.fillText(locStr, cursor, midY)
+        }
+        bottomY = barY - 26
+      }
+
+      // 4. PRICE callout — yellow pill (like GREAL reference)
+      if (parsed.price) {
+        ctx.font = '700 40px Helvetica, Arial, sans-serif'
+        ctx.letterSpacing = '0px'
+        const pw = ctx.measureText(parsed.price).width
+        const pillW = pw + 56, pillH = 66
+        const pillX = PAD, pillY = bottomY - pillH
+        rr(ctx, pillX, pillY, pillW, pillH, 16)
+        ctx.fillStyle = '#FFE10A'
+        ctx.fill()
+        ctx.fillStyle = '#111111'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(parsed.price, pillX + 28, pillY + pillH / 2)
+        bottomY = pillY - 22
+      }
+
+      // 5. HEADLINE — clean medium-weight uppercase, thin bordered box
+      ctx.textBaseline = 'alphabetic'
+      const headline = parsed.headline.toUpperCase()
+      const fontSize = 64
+      const lineH = 76
+      ctx.font = `500 ${fontSize}px Helvetica, Arial, sans-serif`
+      ctx.letterSpacing = '2px'
+      const headLines = wrapText(ctx, headline, W - PAD * 2 - 64)
+      const blockH = headLines.length * lineH
+      const boxPadX = 30, boxPadY = 22
+      // widest line width
+      let maxLineW = 0
+      for (const l of headLines) maxLineW = Math.max(maxLineW, ctx.measureText(l).width)
+      const boxW = maxLineW + boxPadX * 2
+      const boxH = blockH + boxPadY * 2 - (lineH - fontSize)
+      const boxX = PAD
+      const boxY = bottomY - boxH
+
+      // thin white rounded border box
+      rr(ctx, boxX, boxY, Math.min(boxW, W - PAD * 2), boxH, 14)
+      ctx.lineWidth = 2.5
+      ctx.strokeStyle = 'rgba(255,255,255,0.92)'
+      ctx.shadowColor = 'rgba(0,0,0,0.45)'
+      ctx.shadowBlur = 16
+      ctx.stroke()
+
+      // headline text
+      let headY = boxY + boxPadY + fontSize - 6
+      for (const l of headLines) {
+        ctx.fillStyle = '#ffffff'
+        ctx.fillText(l, boxX + boxPadX, headY)
+        headY += lineH
+      }
+      ctx.shadowBlur = 0
+      ctx.letterSpacing = '0px'
+
+      resolve(canvas.toDataURL('image/jpeg', 0.94))
+    }
+    img.onerror = () => resolve(imgSrc)
+    img.src = imgSrc
+  })
+}
 
 export default function CrearPage() {
   const supabase = createClient()
+  const fileRef = useRef<HTMLInputElement>(null)
+
   const [step, setStep] = useState(1)
-  const [properties, setProperties] = useState<Property[]>([])
-  const [selectedProp, setSelectedProp] = useState<Property | null>(null)
   const [pieceType, setPieceType] = useState('Instagram · 1:1')
-  const [instructions, setInstructions] = useState('Postear esto el viernes en la tarde. Sentimiento sereno, atardecer, casa para una pareja que cocina. Mencionar la terraza techada y que aceptamos visitas con cita.')
-  const [tones, setTones] = useState<string[]>(['Sereno'])
-  const [includePrice, setIncludePrice] = useState(false)
-  const [includeCTA, setIncludeCTA] = useState(true)
-  const [multiVariation, setMultiVariation] = useState(true)
+  const [instructions, setInstructions] = useState('')
   const [generating, setGenerating] = useState(false)
-  const [generated, setGenerated] = useState(false)
-  const [generatedCopy, setGeneratedCopy] = useState('')
+  const [generatingImg, setGeneratingImg] = useState(false)
+  const [uploadedImage, setUploadedImage] = useState<string | null>(null)
+  const [imagePrompt, setImagePrompt] = useState('')
+  const [finalImage, setFinalImage] = useState<string | null>(null)
 
-  useEffect(() => {
-    supabase.from('properties').select('id, name_es, zone, price, currency').then(({ data }) => {
-      if (data && data.length > 0) {
-        setProperties(data)
-        setSelectedProp(data[0])
-      }
-    })
-  }, [])
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => { setUploadedImage(reader.result as string); setFinalImage(null) }
+    reader.readAsDataURL(file)
+  }
 
-  const allTones = ['Tono editorial', 'Tono cálido', 'Tono sobrio', 'Sereno', 'Para fin de semana']
-  const pieceTypes = [
-    { l: 'Post cuadrado para Instagram', sub: '1080 × 1080 · Foto + copy', key: 'Instagram · 1:1' },
-    { l: 'Story vertical', sub: '1080 × 1920 · Imagen de impacto', key: 'Story · 9:16' },
-    { l: 'Reel', sub: '1080 × 1920 · Video corto', key: 'Reel · 9:16' },
-  ]
-
-  const handleGenerate = async () => {
+  const handleGenerate = useCallback(async () => {
     setGenerating(true)
-    await new Promise(r => setTimeout(r, 1800))
-    setGeneratedCopy(
-      `${selectedProp?.name_es || 'Casa'} mira al lago. Terraza techada, lavanda en flor y una cocina abierta que pide pareja. Visitas con cita —escríbenos.${includeCTA ? '\n\n📅 Agenda tu visita en el link del bio.' : ''}${includePrice && selectedProp?.price ? `\n\n💰 ${selectedProp.currency} ${Number(selectedProp.price).toLocaleString()}` : ''}`
-    )
+    setFinalImage(null)
+    const displayText = instructions || 'Casa de ensueño'
+
+    let baseImage = uploadedImage
+
+    if (!baseImage) {
+      // Generate image with HuggingFace
+      setGeneratingImg(true)
+      const prompt = imagePrompt || 'luxury residence exterior, modern architecture, warm golden hour light, photorealistic, no people'
+      const res = await fetch('/api/generate-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ propertyId: 'temp_' + Date.now(), name: prompt, type: 'Residencia', zone: 'México', description: prompt }),
+      })
+      const data = await res.json().catch(() => ({} as { imageUrl?: string; detail?: string; error?: string }))
+      if (!res.ok || !data.imageUrl) {
+        alert('Error generando imagen: ' + (data.detail || data.error || `${res.status} ${res.statusText}`))
+        setGenerating(false); setGeneratingImg(false); return
+      }
+      baseImage = data.imageUrl
+      setGeneratingImg(false)
+    }
+
+    // Compose image + text overlay
+    const composed = await composeImageWithText(baseImage!, displayText)
+    setFinalImage(composed)
     setGenerating(false)
-    setGenerated(true)
-    setStep(4)
+  }, [uploadedImage, imagePrompt, instructions])
+
+  const [saving, setSaving] = useState(false)
+  const [publishing, setPublishing] = useState(false)
+  const [publishState, setPublishState] = useState<'idle' | 'done' | 'error'>('idle')
+  const [publishMsg, setPublishMsg] = useState('')
+
+  // Saves the current composed piece to the library and returns its new id,
+  // or null if the save failed (an alert is shown in that case).
+  const savePiece = async (): Promise<string | null> => {
+    if (!finalImage) return null
+    // Use the title-like first line of the text as the piece title.
+    const title = (instructions || '').split('\n')[0].slice(0, 120) || null
+    const res = await fetch('/api/content/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ format: pieceType, copy: instructions, title, imageDataUrl: finalImage }),
+    })
+    const data = await res.json().catch(() => ({} as { id?: string; detail?: string; error?: string }))
+    if (!res.ok || !data.id) {
+      alert('No se pudo guardar: ' + (data.detail || data.error || `${res.status} ${res.statusText}`))
+      return null
+    }
+    return data.id
   }
 
   const handleSave = async () => {
-    if (!selectedProp) return
-    await supabase.from('content_pieces').insert([{
-      property_id: selectedProp.id,
-      format: pieceType,
-      copy: generatedCopy,
-      tone: tones.join(', '),
-      status: 'draft',
-    }])
-    alert('Pieza guardada en tu biblioteca.')
+    if (!finalImage) return
+    setSaving(true)
+    const id = await savePiece()
+    setSaving(false)
+    if (id) alert('Pieza guardada en tu biblioteca. Ya puedes publicarla en Facebook desde ahí o con el botón de abajo.')
   }
 
-  return (
-    <div className="ss-main-inner" style={{ padding: '28px 38px 24px' }}>
-      <div className="ss-crumbs"><span>Crear contenido con IA</span></div>
-      <h1 className="ss-h1" style={{ fontSize: 42 }}>Hagamos algo bello <em>para Instagram.</em></h1>
-      <p className="ss-sub" style={{ marginTop: 6, marginBottom: 24 }}>Tres pasos. Tú nos dices, nosotros lo hacemos.</p>
+  // One-step "publish to Facebook": saves the piece (needed to get a public
+  // image URL) and then publishes it through the Meta route.
+  const handlePublish = async () => {
+    if (!finalImage) return
+    setPublishing(true)
+    setPublishState('idle')
+    setPublishMsg('')
+    const id = await savePiece()
+    if (!id) { setPublishing(false); return }
 
-      {/* Stepper */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 22 }}>
-        {[
-          { n: '1', l: 'Elige propiedad' },
-          { n: '2', l: 'Tipo de pieza' },
-          { n: '3', l: 'Instrucciones' },
-          { n: '4', l: 'Resultado' },
-        ].map((s, i) => (
-          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, flex: i < 3 ? undefined : 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{
-                width: 22, height: 22, borderRadius: '50%',
-                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                background: Number(s.n) < step ? '#3b5a3a' : Number(s.n) === step ? '#0b1117' : 'rgba(28,38,48,0.08)',
-                color: Number(s.n) <= step ? '#fbf6e6' : 'var(--ss-muted)',
-                fontSize: 11, fontWeight: 600,
-              }}>
-                {Number(s.n) < step ? '✓' : s.n}
-              </span>
-              <span style={{
-                fontSize: 13.5,
-                color: Number(s.n) === step ? 'var(--ss-ink)' : 'var(--ss-muted)',
-                fontWeight: Number(s.n) === step ? 600 : 400,
-              }}>{s.l}</span>
-            </div>
-            {i < 3 && <div style={{ flex: 1, height: 1, background: 'var(--ss-line)', width: 40 }}></div>}
+    try {
+      const res = await fetch('/api/meta/publish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pieceId: id }),
+      })
+      const data = await res.json().catch(() => ({} as { ok?: boolean; error?: string; detail?: string; results?: { ok: boolean; error?: string }[] }))
+      if (!res.ok || !data.ok) {
+        const detail = data.results?.find((r: { ok: boolean; error?: string }) => !r.ok)?.error || data.detail || data.error || 'No se pudo publicar.'
+        setPublishState('error'); setPublishMsg(detail)
+        return
+      }
+      setPublishState('done'); setPublishMsg('Publicado en Facebook. Ya aparece en tu biblioteca y en Métricas.')
+    } catch {
+      setPublishState('error'); setPublishMsg('Error de red al publicar.')
+    } finally {
+      setPublishing(false)
+    }
+  }
+
+  const handleDownload = () => {
+    if (!finalImage) return
+    const a = document.createElement('a')
+    a.href = finalImage
+    a.download = `pieza-${Date.now()}.jpg`
+    a.click()
+  }
+
+  const previewSrc = finalImage || uploadedImage
+
+  return (
+    <div className="ss-main-inner" style={{ padding: '28px 38px 24px', maxWidth: 780 }}>
+      <div className="ss-crumbs"><span>Crear contenido con IA</span></div>
+      <h1 className="ss-h1" style={{ fontSize: 42, marginBottom: 6 }}>Crear <em>pieza.</em></h1>
+      <p className="ss-sub" style={{ marginBottom: 28 }}>Elige el formato, añade imagen y dinos qué quieres decir.</p>
+
+      {/* STEP 1 — Tipo de pieza */}
+      <div className="ss-card" style={{ marginBottom: 14 }}>
+        <div className="ss-card-h" style={{ marginBottom: step === 1 ? 16 : 0 }}>
+          <div>
+            <div style={{ fontSize: 10.5, letterSpacing: '.22em', textTransform: 'uppercase', color: 'var(--ss-muted)', marginBottom: 2 }}>Paso 1</div>
+            <h3 className="t" style={{ fontSize: 18 }}>
+              {step > 1
+                ? <><em style={{ fontFamily: 'var(--serif)', fontStyle: 'italic' }}>{pieceTypes.find(p => p.key === pieceType)?.l}</em></>
+                : 'Tipo de pieza'}
+            </h3>
           </div>
-        ))}
+          {step > 1 && <button className="ss-btn" onClick={() => { setStep(1); setFinalImage(null) }}>Cambiar</button>}
+        </div>
+
+        {step === 1 && (
+          <>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
+              {pieceTypes.map(pt => (
+                <label key={pt.key} style={{
+                  display: 'flex', alignItems: 'center', gap: 14, padding: '12px 14px',
+                  borderRadius: 10, cursor: 'pointer',
+                  border: `1px solid ${pieceType === pt.key ? 'var(--ss-gold)' : 'rgba(28,38,48,0.1)'}`,
+                  background: pieceType === pt.key ? 'rgba(212,176,106,0.06)' : 'transparent',
+                  transition: 'all .12s',
+                }}>
+                  <input type="radio" name="pt" value={pt.key} checked={pieceType === pt.key} onChange={() => setPieceType(pt.key)} style={{ display: 'none' }} />
+                  <div style={{ width: 40, height: 40, borderRadius: 8, background: '#0b1117', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--serif)', fontStyle: 'italic', color: 'var(--ss-gold)', fontSize: 14, flexShrink: 0 }}>{pt.icon}</div>
+                  <div>
+                    <div style={{ fontSize: 14, fontWeight: 500 }}>{pt.l}</div>
+                    <div style={{ fontSize: 11.5, color: 'var(--ss-muted)' }}>{pt.sub}</div>
+                  </div>
+                </label>
+              ))}
+            </div>
+            <button className="ss-btn ss-btn-dark" onClick={() => setStep(2)}>Continuar</button>
+          </>
+        )}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1.55fr 1fr', gap: 14 }}>
-        {/* LEFT */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {/* Step 1 */}
-          <div className="ss-card" style={{ padding: '16px 18px' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '64px 1fr auto', alignItems: 'center', gap: 14 }}>
-              <div style={{ width: 64, height: 64, borderRadius: 10, background: 'linear-gradient(135deg,#d4b06a,#2a2218)' }}></div>
-              <div>
-                <div style={{ fontSize: 10.5, letterSpacing: '.22em', textTransform: 'uppercase', color: 'var(--ss-muted)' }}>Paso 1 · Propiedad</div>
-                <div style={{ fontFamily: 'var(--serif)', fontStyle: 'italic', fontSize: 20, margin: '2px 0' }}>
-                  {selectedProp ? selectedProp.name_es : 'Elige una propiedad'}
-                </div>
-                {selectedProp && <div style={{ fontSize: 12, color: 'var(--ss-muted)' }}>{selectedProp.zone}{selectedProp.price ? ` · ${selectedProp.currency} ${Number(selectedProp.price).toLocaleString()}` : ''}</div>}
-              </div>
-              {step === 1 ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 200 }}>
-                  {properties.length > 0 ? (
-                    <>
-                      <select className="ss-select" style={{ fontSize: 12 }} onChange={e => setSelectedProp(properties.find(p => p.id === e.target.value) || null)}>
-                        {properties.map(p => <option key={p.id} value={p.id}>{p.name_es}</option>)}
-                      </select>
-                      <button className="ss-btn ss-btn-dark" onClick={() => setStep(2)}>Continuar</button>
-                    </>
-                  ) : (
-                    <a href="/cartera/nueva" className="ss-btn ss-btn-dark">Añadir propiedad</a>
-                  )}
-                </div>
-              ) : (
-                <button className="ss-btn" onClick={() => setStep(1)}>Cambiar</button>
-              )}
-            </div>
+      {/* STEP 2 */}
+      {step >= 2 && (
+        <div className="ss-card" style={{ marginBottom: 14 }}>
+          <div style={{ marginBottom: 18 }}>
+            <div style={{ fontSize: 10.5, letterSpacing: '.22em', textTransform: 'uppercase', color: 'var(--ss-muted)', marginBottom: 2 }}>Paso 2</div>
+            <h3 className="t" style={{ fontSize: 18 }}>Imagen y mensaje</h3>
           </div>
 
-          {/* Step 2 */}
-          <div className="ss-card" style={{ padding: '16px 18px', opacity: step < 2 ? 0.5 : 1 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '64px 1fr auto', alignItems: 'center', gap: 14 }}>
-              <div style={{
-                width: 64, height: 64, borderRadius: 10, background: '#0b1117',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontFamily: 'var(--serif)', fontStyle: 'italic', color: 'var(--ss-gold)', fontSize: 24,
-              }}>IG</div>
-              <div>
-                <div style={{ fontSize: 10.5, letterSpacing: '.22em', textTransform: 'uppercase', color: 'var(--ss-muted)' }}>Paso 2 · Tipo de pieza</div>
-                <div style={{ fontFamily: 'var(--serif)', fontStyle: 'italic', fontSize: 20, margin: '2px 0' }}>
-                  {pieceTypes.find(p => p.key === pieceType)?.l || pieceType}
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--ss-muted)' }}>{pieceTypes.find(p => p.key === pieceType)?.sub}</div>
+          {/* Preview */}
+          <div style={{
+            position: 'relative', borderRadius: 12, overflow: 'hidden',
+            background: 'linear-gradient(135deg, rgba(212,176,106,0.1), rgba(11,17,23,0.4)), repeating-linear-gradient(135deg,#2a2218 0 8px,#1d1812 8px 16px)',
+            border: '1px solid rgba(28,38,48,0.1)',
+            aspectRatio: '1/1', maxHeight: 340,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}>
+            {previewSrc ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={previewSrc} alt="preview" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+            ) : (
+              <span style={{ color: 'var(--ss-muted)', fontFamily: 'var(--serif)', fontStyle: 'italic', fontSize: 14 }}>Sin imagen</span>
+            )}
+            {(generating || generatingImg) && (
+              <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(11,17,23,0.72)', backdropFilter: 'blur(4px)' }}>
+                <span style={{ color: 'var(--ss-gold)', fontFamily: 'var(--serif)', fontStyle: 'italic', fontSize: 15 }}>
+                  {generatingImg ? 'Generando imagen…' : 'Componiendo pieza…'}
+                </span>
               </div>
-              {step === 2 ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {pieceTypes.map(pt => (
-                    <label key={pt.key} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13 }}>
-                      <input type="radio" name="pt" value={pt.key} checked={pieceType === pt.key} onChange={() => setPieceType(pt.key)} />
-                      {pt.l}
-                    </label>
-                  ))}
-                  <button className="ss-btn ss-btn-dark" style={{ marginTop: 4 }} onClick={() => setStep(3)}>Continuar</button>
-                </div>
-              ) : (
-                <button className="ss-btn" onClick={() => step >= 2 && setStep(2)}>Cambiar</button>
-              )}
-            </div>
+            )}
           </div>
 
-          {/* Step 3 */}
-          {step >= 3 && (
-            <div className="ss-card">
-              <div className="ss-card-h" style={{ marginBottom: 10 }}>
-                <div>
-                  <h3 className="t">Paso 3 · ¿Qué quieres decir?</h3>
-                  <p className="s">Habla normal. Si lo dejas en blanco, la IA inventa.</p>
-                </div>
-              </div>
-              <textarea className="ss-textarea" rows={5} value={instructions} onChange={e => setInstructions(e.target.value)} />
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
-                {allTones.map(t => (
-                  <span
-                    key={t}
-                    className={'ss-chip' + (tones.includes(t) ? ' is-on' : '')}
-                    onClick={() => setTones(tones.includes(t) ? tones.filter(x => x !== t) : [...tones, t])}
-                  >{t}</span>
-                ))}
-              </div>
-              <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px dashed var(--ss-line)', display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'center' }}>
-                <div style={{ fontSize: 10.5, letterSpacing: '.22em', textTransform: 'uppercase', color: 'var(--ss-muted)' }}>Opciones avanzadas</div>
-                {[
-                  { l: 'Incluir precio', v: includePrice, set: setIncludePrice },
-                  { l: 'Incluir CTA «agendar visita»', v: includeCTA, set: setIncludeCTA },
-                  { l: 'Generar 3 variaciones', v: multiVariation, set: setMultiVariation },
-                ].map((sw, i) => (
-                  <label key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, cursor: 'pointer' }}>
-                    <span
-                      style={{ width: 28, height: 16, borderRadius: 999, background: sw.v ? '#3b5a3a' : 'rgba(28,38,48,0.18)', position: 'relative', display: 'inline-block', cursor: 'pointer' }}
-                      onClick={() => sw.set(!sw.v)}
-                    >
-                      <span style={{ position: 'absolute', top: 2, left: sw.v ? 14 : 2, width: 12, height: 12, borderRadius: '50%', background: '#fff', transition: 'left .15s' }}></span>
-                    </span>
-                    {sw.l}
-                  </label>
-                ))}
-              </div>
-              <div style={{ marginTop: 16 }}>
-                <button className="ss-btn ss-btn-gold" style={{ width: '100%', justifyContent: 'center', padding: '12px 0' }} onClick={handleGenerate} disabled={generating}>
-                  <span style={{ display: 'inline-flex' }}>{IcoSpark}</span>
-                  {generating ? 'Generando…' : 'Generar con IA'}
+          {/* Upload */}
+          <div style={{ marginTop: 10, marginBottom: 18, display: 'flex', gap: 8 }}>
+            <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleFileUpload} />
+            <button className="ss-btn" onClick={() => fileRef.current?.click()}>
+              <span style={{ display: 'inline-flex' }}>{IcoUpload}</span>
+              {uploadedImage ? 'Cambiar imagen' : 'Subir imagen'}
+            </button>
+            {uploadedImage && (
+              <button className="ss-btn" style={{ color: 'var(--ss-muted)' }} onClick={() => { setUploadedImage(null); setFinalImage(null) }}>Quitar</button>
+            )}
+          </div>
+
+          {/* Si NO hay imagen subida: prompt de descripción para generar con IA */}
+          {!uploadedImage && (
+            <input
+              className="ss-input"
+              style={{ marginBottom: 14 }}
+              placeholder="Ej: baño con cerámica oscura y espejo LED, cocina con isla de mármol blanco…"
+              value={imagePrompt}
+              onChange={e => setImagePrompt(e.target.value)}
+            />
+          )}
+
+          {/* Texto que aparecerá en la imagen */}
+          <label className="ss-label" style={{ marginBottom: 8, display: 'block' }}>
+            Texto que aparecerá en la imagen
+          </label>
+          <textarea
+            className="ss-textarea"
+            rows={3}
+            placeholder="Este texto se verá sobre la imagen al generar."
+            value={instructions}
+            onChange={e => { setInstructions(e.target.value); setFinalImage(null) }}
+          />
+
+          <div style={{ marginTop: 16 }}>
+            <button
+              className="ss-btn ss-btn-gold"
+              style={{ width: '100%', justifyContent: 'center', padding: '12px 0' }}
+              onClick={handleGenerate}
+              disabled={generating || generatingImg}
+            >
+              <span style={{ display: 'inline-flex' }}>{IcoSpark}</span>
+              {generating || generatingImg ? 'Generando…' : 'Generar con IA'}
+            </button>
+          </div>
+
+          {/* Resultado inline */}
+          {finalImage && (
+            <div style={{ marginTop: 20, paddingTop: 18, borderTop: '1px solid var(--ss-line)' }}>
+              <div style={{ fontSize: 10.5, letterSpacing: '.22em', textTransform: 'uppercase', color: 'var(--ss-gold)', marginBottom: 12 }}>Pieza lista</div>
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button className="ss-btn ss-btn-dark" style={{ flex: 1, justifyContent: 'center' }} onClick={handleDownload}>
+                  <span style={{ display: 'inline-flex' }}>{IcoDownload}</span>
+                  Descargar
+                </button>
+                <button className="ss-btn ss-btn-gold" onClick={handleSave} disabled={saving || publishing} style={{ flex: 1, justifyContent: 'center' }}>
+                  {saving ? 'Guardando…' : 'Guardar en biblioteca'}
+                </button>
+                <button className="ss-btn" onClick={() => { setFinalImage(null); setPublishState('idle'); setPublishMsg('') }}>
+                  Regenerar
                 </button>
               </div>
-            </div>
-          )}
 
-          {/* Step 4 result copy */}
-          {step === 4 && (
-            <div className="ss-card" style={{ background: '#0b1117', border: '1px solid rgba(232,222,205,0.08)' }}>
-              <div style={{ fontSize: 10.5, letterSpacing: '.22em', textTransform: 'uppercase', color: 'var(--ss-gold)', marginBottom: 10 }}>Copy generado</div>
-              <textarea
-                className="ss-textarea"
-                rows={5}
-                style={{ background: 'rgba(255,255,255,0.06)', color: 'var(--ss-cream)', border: '1px solid rgba(232,222,205,0.12)' }}
-                value={generatedCopy}
-                onChange={e => setGeneratedCopy(e.target.value)}
-              />
-              <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
-                <button className="ss-btn ss-btn-gold" onClick={handleSave}>Guardar en biblioteca</button>
-                <button className="ss-btn" style={{ background: 'transparent', color: 'var(--ss-cream)', borderColor: 'rgba(232,222,205,0.2)' }} onClick={() => setStep(3)}>Regenerar</button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* RIGHT — Live preview */}
-        <div className="ss-card" style={{ padding: '18px 20px' }}>
-          <div style={{ marginBottom: 10 }}>
-            <h3 className="t" style={{ fontFamily: 'var(--serif)', fontStyle: 'italic', fontSize: 20, margin: 0 }}>Vista previa en vivo</h3>
-            <p className="s" style={{ margin: '2px 0 0' }}>Cómo se verá al publicar.</p>
-          </div>
-          <div style={{ background: '#fff', border: '1px solid rgba(28,38,48,0.08)', borderRadius: 14, overflow: 'hidden' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px' }}>
-              <div style={{ width: 30, height: 30, borderRadius: '50%', background: 'linear-gradient(135deg,#d4b06a,#8a6a30)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--serif)', fontStyle: 'italic', fontSize: 13, color: '#0b1117' }}>S</div>
-              <div>
-                <div style={{ fontSize: 12.5, fontWeight: 600, color: '#0b1117' }}>shoteby.state</div>
-                <div style={{ fontSize: 11, color: '#7a766c' }}>{selectedProp?.zone || 'Valle de Bravo'}</div>
-              </div>
-              <div style={{ marginLeft: 'auto', color: '#7a766c' }}>···</div>
-            </div>
-            <div style={{
-              position: 'relative', aspectRatio: '1 / 1',
-              background: 'linear-gradient(180deg, rgba(11,17,23,0) 50%, rgba(11,17,23,0.65) 100%), linear-gradient(135deg, rgba(212,176,106,0.2), rgba(11,17,23,0.4)), repeating-linear-gradient(135deg,#2a2218 0 8px, #1d1812 8px 16px)',
-            }}>
-              <div style={{ position: 'absolute', left: 18, bottom: 18, color: 'var(--ss-cream)' }}>
-                <div style={{ fontFamily: 'var(--serif)', fontStyle: 'italic', fontSize: 20, lineHeight: 1.1 }}>
-                  Una casa para quien<br/>cocina en silencio.
-                </div>
-                <div style={{ fontSize: 10, letterSpacing: '.22em', marginTop: 6, color: 'var(--ss-gold)' }}>
-                  {tones[0]?.toUpperCase() || 'SERENO'}
-                </div>
-              </div>
-            </div>
-            <div style={{ padding: '10px 12px 12px', fontSize: 12.5, lineHeight: 1.45, color: '#3b3a35' }}>
-              <span style={{ fontWeight: 600, color: '#0b1117' }}>shoteby.state</span>{' '}
-              {generated ? generatedCopy.split('\n')[0] : `${selectedProp?.name_es || 'Casa Lavanda'} mira al lago. Terraza techada, lavanda en flor y una cocina abierta que pide pareja. Visitas con cita —escríbenos.`}
-            </div>
-          </div>
-          {step === 4 && (
-            <div style={{ marginTop: 12 }}>
-              <div style={{ fontSize: 11, color: 'var(--ss-muted)', marginBottom: 8 }}>Formato: {pieceType}</div>
-              <button className="ss-btn ss-btn-dark" style={{ width: '100%', justifyContent: 'center' }}>
-                Descargar pieza
+              {/* Publicar a Facebook en un paso (guarda + publica) */}
+              <button
+                onClick={handlePublish}
+                disabled={publishing || saving}
+                className="ss-btn"
+                style={{
+                  marginTop: 10, width: '100%', justifyContent: 'center', gap: 8,
+                  background: publishState === 'done' ? 'rgba(126,162,122,0.18)' : '#1877F2',
+                  color: publishState === 'done' ? '#3b5a3a' : '#fff',
+                  border: 'none', padding: '12px 0',
+                  opacity: publishing ? 0.7 : 1,
+                }}
+              >
+                {publishState !== 'done' && IcoFacebook}
+                {publishing ? 'Publicando…' : publishState === 'done' ? '✓ Publicado en Facebook' : 'Publicar en Facebook'}
               </button>
+              {publishMsg && (
+                <p style={{ fontSize: 11.5, marginTop: 8, textAlign: 'center', color: publishState === 'error' ? '#c46d4a' : 'var(--ss-muted)' }}>
+                  {publishMsg}
+                </p>
+              )}
             </div>
           )}
         </div>
-      </div>
+      )}
     </div>
   )
 }
