@@ -1,6 +1,7 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
-import { useParams, useRouter } from 'next/navigation'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
+import { useParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import PublishButton from '@/components/PublishButton'
 
@@ -47,8 +48,7 @@ function normalizePrice(value: string | number | null | undefined): number | nul
 
 export default function PropertyPage() {
   const params = useParams()
-  const router = useRouter()
-  const supabase = createClient()
+  const supabase = useMemo(() => createClient(), [])
   const [property, setProperty] = useState<Property | null>(null)
   const [lang, setLang] = useState<'es' | 'en' | 'fr'>('es')
   const [saving, setSaving] = useState(false)
@@ -63,7 +63,7 @@ export default function PropertyPage() {
       if (data) setProperty({ ...data, rooms: Array.isArray(data.rooms) ? data.rooms : [] })
     }
     fetch()
-  }, [params.id])
+  }, [params.id, supabase])
 
   const handleSave = async () => {
     if (!property) return
@@ -161,7 +161,7 @@ export default function PropertyPage() {
   return (
     <div className="ss-main-inner" style={{ padding: '28px 38px' }}>
       <div className="ss-crumbs">
-        <a href="/cartera" style={{ color: 'var(--ss-gold-2)', textDecoration: 'none' }}>Mi cartera</a>
+        <Link href="/cartera" style={{ color: 'var(--ss-gold-2)', textDecoration: 'none' }}>Mi cartera</Link>
         <span className="sep">·</span><span>Residencias</span>
         <span className="sep">·</span><span className="here">{property.name_es}</span>
       </div>

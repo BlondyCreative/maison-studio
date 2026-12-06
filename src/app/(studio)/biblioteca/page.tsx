@@ -123,7 +123,7 @@ export default async function BibliotecaPage() {
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px' }}>
                 <div>
                   <div style={{ fontSize: 13, color: 'var(--ss-ink)', fontWeight: 500 }}>
-                    {(p as any).properties?.name_es || 'Sin propiedad'}
+                    {(p as { properties?: { name_es?: string } | null }).properties?.name_es || 'Sin propiedad'}
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--ss-muted)' }}>
                     {new Date(p.created_at).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })}
@@ -131,7 +131,6 @@ export default async function BibliotecaPage() {
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   {p.image_url && (
-                    // eslint-disable-next-line @next/next/no-img-element
                     <a href={p.image_url} download style={btnSm} title="Descargar"><span style={{ display: 'inline-flex', color: 'var(--ss-ink-soft)' }}>{IcoDownload}</span></a>
                   )}
                   <PublishButton pieceId={p.id} hasImage={Boolean(p.image_url)} published={p.status === 'published'} />

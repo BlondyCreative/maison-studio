@@ -1,5 +1,6 @@
 'use client'
 import { useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 
@@ -69,7 +70,7 @@ export default function NuevaPropiedad() {
   return (
     <div className="ss-main-inner" style={{ padding: '28px 38px', maxWidth: 680 }}>
       <div className="ss-crumbs">
-        <a href="/cartera" style={{ color: 'var(--ss-gold-2)', textDecoration: 'none' }}>Mi cartera</a>
+        <Link href="/cartera" style={{ color: 'var(--ss-gold-2)', textDecoration: 'none' }}>Mi cartera</Link>
         <span className="sep">·</span><span className="here">Nueva propiedad</span>
       </div>
       <h1 className="ss-h1" style={{ fontSize: 42, marginBottom: 24 }}>Nueva <em>propiedad.</em></h1>
@@ -138,7 +139,7 @@ export default function NuevaPropiedad() {
           </div>
         )}
         <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end' }}>
-          <a href="/cartera" className="ss-btn ss-btn-ghost">Cancelar</a>
+          <Link href="/cartera" className="ss-btn ss-btn-ghost">Cancelar</Link>
           <button type="submit" className="ss-btn ss-btn-dark" disabled={loading}>
             {step === 'uploading' ? 'Subiendo imagen…' : step === 'creating' ? 'Creando…' : 'Crear propiedad'}
           </button>

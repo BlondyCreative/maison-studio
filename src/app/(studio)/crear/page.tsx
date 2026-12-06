@@ -1,6 +1,5 @@
 'use client'
 import { useState, useRef, useCallback } from 'react'
-import { createClient } from '@/lib/supabase/client'
 
 const IcoSpark = <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" width={13} height={13}><path d="M8 2.5 9.3 6.7 13.5 8l-4.2 1.3L8 13.5 6.7 9.3 2.5 8l4.2-1.3Z"/></svg>
 const IcoUpload = <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" width={13} height={13}><path d="M8 10V3M5 6l3-3 3 3"/><path d="M3 11v1.5A1.5 1.5 0 0 0 4.5 14h7A1.5 1.5 0 0 0 13 12.5V11"/></svg>
@@ -208,7 +207,6 @@ function composeImageWithText(imgSrc: string, text: string): Promise<string> {
 }
 
 export default function CrearPage() {
-  const supabase = createClient()
   const fileRef = useRef<HTMLInputElement>(null)
 
   const [step, setStep] = useState(1)
